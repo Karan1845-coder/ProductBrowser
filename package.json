@@ -1,0 +1,20 @@
+{
+  "name": "product-browser",
+  "version": "1.0.0",
+  "description": "Browse 200k products with cursor-based pagination",
+  "type": "module",
+  "scripts": {
+    "seed": "node scripts/seed.js",
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "demo:seed": "node scripts/seed.sqlite.js",
+    "demo": "node server/index.sqlite.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "pg": "^8.11.5",
+    "pg-copy-streams": "^6.0.6",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5"
+  }
+}

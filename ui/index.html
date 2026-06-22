@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Product Browser</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e5e3df;
+    --text: #1c1b1a;
+    --muted: #74716c;
+    --accent: #2563eb;
+    --accent-soft: #eff4ff;
+    --good: #15803d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    padding: 20px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 14px 28px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  select, button {
+    font-size: 14px;
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+  }
+  button.primary {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  button.demo {
+    background: #fff7ed;
+    border-color: #fdba74;
+    color: #9a3412;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .spacer { flex: 1; }
+  .toast {
+    font-size: 13px;
+    color: var(--good);
+    font-weight: 600;
+  }
+  main { padding: 16px 28px 60px; max-width: 980px; margin: 0 auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
+  th, td { text-align: left; padding: 10px 14px; font-size: 13.5px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; background: #fcfcfb; }
+  tr:last-child td { border-bottom: none; }
+  tr.fresh { background: var(--accent-soft); }
+  .price { font-variant-numeric: tabular-nums; }
+  .pager { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+  .meta { color: var(--muted); font-size: 12.5px; margin: 10px 2px; }
+  .pill { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 20px; padding: 2px 9px; font-size: 11.5px; font-weight: 600; }
+  code { background: #f1f0ed; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Product Browser</h1>
+  <div class="sub">200,000 products · newest first · cursor-based pagination</div>
+</header>
+
+<div class="toolbar">
+  <select id="categoryFilter">
+    <option value="all">All categories</option>
+  </select>
+  <button id="resetBtn">Back to page 1</button>
+  <div class="spacer"></div>
+  <span id="toast" class="toast"></span>
+  <button id="insertBtn" class="demo">⚡ Simulate 50 new products being added</button>
+</div>
+
+<main>
+  <div class="meta" id="meta"></div>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Category</th>
+        <th>Price</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <div class="pager">
+    <button id="nextBtn" class="primary">Load next page →</button>
+  </div>
+</main>
+
+<script>
+const API = "http://localhost:3001";
+let cursor = null;
+let category = "all";
+let freshIds = new Set();
+
+const rowsEl = document.getElementById("rows");
+const nextBtn = document.getElementById("nextBtn");
+const metaEl = document.getElementById("meta");
+const categorySelect = document.getElementById("categoryFilter");
+const toast = document.getElementById("toast");
+
+function money(cents) {
+  return "$" + (cents / 100).toFixed(2);
+}
+
+function timeAgo(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString();
+}
+
+async function loadCategories() {
+  const res = await fetch(`${API}/api/categories`);
+  const { data } = await res.json();
+  for (const c of data) {
+    const opt = document.createElement("option");
+    opt.value = c.category;
+    opt.textContent = `${c.category} (${c.count.toLocaleString()})`;
+    categorySelect.appendChild(opt);
+  }
+}
+
+async function loadPage(reset = false) {
+  if (reset) {
+    cursor = null;
+    rowsEl.innerHTML = "";
+  }
+  nextBtn.disabled = true;
+  nextBtn.textContent = "Loading...";
+
+  const params = new URLSearchParams({ limit: 20 });
+  if (cursor) params.set("cursor", cursor);
+  if (category !== "all") params.set("category", category);
+
+  const res = await fetch(`${API}/api/products?${params}`);
+  const { data, next_cursor, has_more } = await res.json();
+
+  for (const p of data) {
+    const tr = document.createElement("tr");
+    if (freshIds.has(p.id)) tr.classList.add("fresh");
+    tr.innerHTML = `
+      <td>${p.id}</td>
+      <td>${p.name}</td>
+      <td><span class="pill">${p.category}</span></td>
+      <td class="price">${money(p.price_cents)}</td>
+      <td>${timeAgo(p.created_at)}</td>
+    `;
+    rowsEl.appendChild(tr);
+  }
+
+  cursor = next_cursor;
+  nextBtn.disabled = !has_more;
+  nextBtn.textContent = has_more ? "Load next page →" : "No more products";
+
+  metaEl.textContent = `Showing ${rowsEl.children.length} products loaded so far` +
+    (category !== "all" ? ` in "${category}"` : "");
+}
+
+categorySelect.addEventListener("change", (e) => {
+  category = e.target.value;
+  loadPage(true);
+});
+
+document.getElementById("resetBtn").addEventListener("click", () => loadPage(true));
+nextBtn.addEventListener("click", () => loadPage(false));
+
+document.getElementById("insertBtn").addEventListener("click", async () => {
+  const res = await fetch(`${API}/api/demo/insert-batch`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ count: 50 }),
+  });
+  const { inserted } = await res.json();
+  toast.textContent = `✓ ${inserted} new products just landed at the top of the feed. Keep paginating — nothing breaks.`;
+  setTimeout(() => (toast.textContent = ""), 6000);
+});
+
+loadCategories();
+loadPage(true);
+</script>
+
+</body>
+</html>
